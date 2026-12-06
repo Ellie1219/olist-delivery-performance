@@ -4,6 +4,8 @@
 
 **Data:** the public Olist dataset: 96,469 delivered orders (Jan 2017 – Aug 2018) across 9 linked tables (orders, items, sellers, customers, reviews, payments, products, geolocation), modelled in DuckDB SQL.
 
+**Dashboard:** [Olist delivery monitor on Tableau Public](https://public.tableau.com/app/profile/ellie1416/viz/olist_delivery_dashboard_17965501632080/Overview): a four-page monthly monitoring view (late rate against target, causes, routes, sellers), rebuilt from the data with one command.
+
 ![Review cliff](images/review_cliff.png)
 
 ## Results at a glance
