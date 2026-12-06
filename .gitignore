@@ -4,3 +4,6 @@ data/*.duckdb.wal
 .DS_Store
 __pycache__/
 .ipynb_checkpoints/
+hyperd.log
+*/hyperd.log
+tableau/dashboard/

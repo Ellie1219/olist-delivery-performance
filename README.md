@@ -77,7 +77,8 @@ A logistic regression scored each order at the moment it reached the carrier, us
                      ├─ sql/02–05 analysis queries ──► notebooks 02–03, images/
                      ├─ src/risk_model.py          ──► notebook 04 (time-split validation)
                      ├─ src/build_excel.py          ──► excel/olist_delivery_kpis.xlsx
-                     └─ src/export_tableau.py       ──► tableau/ extracts + dashboard spec
+                     ├─ src/export_tableau.py       ──► tableau/ extracts + dashboard spec
+                     └─ src/refresh_dashboard.py    ──► Tableau monitoring dashboard (.twbx)
 ```
 
 | Path | What it is |
@@ -90,6 +91,7 @@ A logistic regression scored each order at the moment it reached the carrier, us
 | `notebooks/04_late_risk_model.ipynb` | Risk score at hand-off, model comparison |
 | `excel/olist_delivery_kpis.xlsx` | KPI workbook: summary, monthly, state scorecard, seller watchlist (rates are live formulas) |
 | `tableau/` | Aggregated extracts and dashboard spec |
+| `src/dashboard_data.py`, `dashboard/build_olist.py` | Order-level tables and the four-page Tableau monitoring workbook (Overview, Customer impact, Routes & carriers, Sellers), generated from the data so every number and date updates on refresh |
 
 ## Run it
 
@@ -100,6 +102,8 @@ python -c "import duckdb; duckdb.connect('data/olist.duckdb').execute(open('sql/
 python scripts/make_charts.py
 python src/build_excel.py
 python src/export_tableau.py
+# monthly refresh of the monitoring dashboard (writes olist_delivery_dashboard.twbx; republish it to Tableau Public)
+python src/refresh_dashboard.py --raw data/raw --out tableau/dashboard
 ```
 
 Data: [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) (Kaggle). Raw files are not stored in this repository.
