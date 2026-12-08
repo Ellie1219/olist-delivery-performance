@@ -159,7 +159,7 @@ def agg(fn, n):
 class Sheet:
     def __init__(self, name, ds, rows, cols, mark="Automatic", color=None, label=None, size=None,
                  tooltip=(), filters=(), sort=None, title=None, mark_color=None, include_zero=True, axis_range=None,
-                 hide_axis_title=False, param_filters=(), hide_axes=False, uses_params=(), tooltip_text=None, detail=(), wedge=None, markers=False, topn=None, ref_lines=(), big_label=None, mark_size=None, show_tooltip=True, row_header_width=None, hide_col_header=False, ref_label=None):
+                 hide_axis_title=False, param_filters=(), hide_axes=False, uses_params=(), tooltip_text=None, detail=(), wedge=None, markers=False, topn=None, ref_lines=(), big_label=None, mark_size=None, show_tooltip=True, row_header_width=None, hide_col_header=False, ref_label=None, after=None):
         self.__dict__.update(locals())
 
     def ref(self, inst):
@@ -199,6 +199,8 @@ class Sheet:
             if self.big_label:   # KPI: caption line, then the live number as a field inside the title
                 size_, col_ = self.big_label
                 body += "<run>Æ&#10;</run>" + run("<" + self.ref(self.label) + ">", size_, col_, True)
+            if self.after:       # small text after the number on the same line, e.g. the latest month against the month before
+                body += run("\u00a0\u00a0\u00b7\u00a0\u00a0", 12, "#9aa0a6") + "".join(run(*x) for x in self.after)
             out.append(f"<layout-options><title><formatted-text>{body}</formatted-text></title></layout-options>")
         out += ["<table><view>", f"<datasources><datasource caption={q(ds.caption)} name={q(ds.name)} />"
                 + ("<datasource name='Parameters' />" if params else "") + "</datasources>"]

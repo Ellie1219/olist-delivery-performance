@@ -75,6 +75,43 @@ od.calc("priority", "Seller group",
 od.calc("callout", "Seller to act on first",
         "IIF(SUM([missed]) / SUM([orders]) > [Parameters].[Parameter 7] AND SUM([late]) / SUM([orders]) > [Parameters].[Parameter 8], REPLACE(ATTR([seller]), 'Seller ', ''), '')",
         "string")
+# ---- latest month against the month before (months_back 0 and 1), shown under the headline numbers ----
+LATEST = K["latest_month"]
+PREV = pd.Timestamp(LATEST).replace(day=1) - pd.offsets.MonthBegin(1)
+PREV_M = PREV.strftime("%b")
+_TOTAL = False   # True while building a calc for a sheet split into several marks (the gauge): sum over all of them
+def _m(field, back):
+    x = f"SUM(IIF([months_back] = {back}, [{field}], 0))"
+    return f"TOTAL({x})" if _TOTAL else x
+def _ratio(num, den, back):
+    return f"({_m(num, back)} / {_m(den, back)})"
+def latest_line(name, num, den, unit):
+    """String calc: '<latest month>: <value> (▲ <change> vs <previous month>)'. unit: pct (points), stars, count (% change)."""
+    if unit == "count":
+        cur, prev = _m(num, 0), _m(num, 1)
+        val = f"STR({cur})"
+        chg = f"STR(ROUND(ABS({cur} / {prev} - 1) * 100, 0)) + '%'"
+    elif unit == "pct":
+        cur, prev = _ratio(num, den, 0), _ratio(num, den, 1)
+        val = f"STR(ROUND({cur} * 100, 1)) + '%'"
+        chg = f"STR(ROUND(ABS({cur} - {prev}) * 100, 1)) + ' pts'"
+    else:
+        cur, prev = _ratio(num, den, 0), _ratio(num, den, 1)
+        val = f"STR(ROUND({cur}, 2))"
+        chg = f"STR(ROUND(ABS({cur} - {prev}), 2))"
+    od.calc(name, f"{LATEST} vs {PREV_M}",
+            f"IIF({_m(den, 0)} = 0 OR {_m(den, 1)} = 0, '{LATEST}: no orders in this view', "
+            f"'{LATEST}: ' + {val} + '  (' + IIF({cur} >= {prev}, '▲ ', '▼ ') + {chg} + ' vs {PREV_M})')", "string")
+    od.agg_strings = getattr(od, "agg_strings", set()) | {name}
+    return ("usr:" + name + ":nk", name, "User", "nominal")
+CHG_LATE = latest_line("chg_late", "late", "orders", "pct")
+CHG_MISS = latest_line("chg_miss", "missed", "orders", "pct")
+CHG_REVIEW = latest_line("chg_review", "review", "reviewed", "stars")
+CHG_COUNT = latest_line("chg_count", "late", "orders", "count")
+_TOTAL = True
+CHG_GAUGE = latest_line("chg_gauge", "late", "orders", "pct")
+_TOTAL = False
+
 GMAX = 0.20   # gauge scale: 0% to 20% late
 RATE_T = "(TOTAL(SUM([late])) / TOTAL(SUM([orders])))"
 ANG = f"(MIN({RATE_T}, {GMAX}) / {GMAX} * 180)"
@@ -102,7 +139,7 @@ od.calc("gauge_colour", "Gauge",
 od.calc("cause_rate", "Share of the month's orders", "SUM([late]) / MIN({EXCLUDE [late_cause] : SUM([orders])})", fmt=P1)
 od.calc("star_share", "Share of reviews", "SUM([reviewed]) / TOTAL(SUM([reviewed]))", fmt=P0)
 od.calc("one_star_label", "1-star share", "IIF(ATTR([stars]) = '1 star', STR(ROUND(100 * SUM([reviewed]) / TOTAL(SUM([reviewed])), 0)) + '%', '')", "string")
-od.agg_strings = {"priority", "callout", "gauge_colour", "one_star_label"}
+od.agg_strings = od.agg_strings | {"priority", "callout", "gauge_colour", "one_star_label"}
 GCOL = ("usr:gauge_colour:nk", "gauge_colour", "User", "nominal")
 od.calc("gauge_label", "Gauge label",
         "IIF((ATTR([gauge_seg]) = '03' OR ATTR([gauge_seg]) = '09') AND [gauge_size] > 0, 'Target', '')", "string")
@@ -141,20 +178,22 @@ def g(text):
     return (text, 9, MUTED, False)
 def card(section, label):
     return [(section, 10, TEAL, True), (label, 11, NAVY, True)]
-def kpi(name, measure, caption, ds=od, filt=None, params=()):
+def kpi(name, measure, caption, ds=od, filt=None, params=(), change=None):
     return Sheet(name, ds, rows=[], cols=[], mark="Text", label=measure, big_label=(20, BLUE), param_filters=[filt or V],
-                 uses_params=list(params), title=[(caption, 12, "#33355a", True)])
+                 uses_params=list(params), title=[(caption, 12, "#33355a", True)],
+                 tooltip=[change] if change else (), after=[(f"<[{ds.name}].[{change[0]}]>", 10, MUTED, False)] if change else None)
 
 lr = agg("usr", "late_rate")
 sheets = [
     # Overview
     Sheet("Overview: gauge", od, rows=[agg("usr", "gauge_y")], cols=[], mark="Pie", axis_range=(0, 1), hide_axes=True, hide_axis_title=True, color=GCOL, wedge=agg("usr", "gauge_size"), detail=[dim("gauge_seg")],
-          param_filters=[V], uses_params=[PT], mark_size=2.0, tooltip=[agg("usr", "late_rate_all")],
+          param_filters=[V], uses_params=[PT], mark_size=2.0, tooltip=[agg("usr", "late_rate_all"), CHG_GAUGE],
           label=("usr:gauge_label:nk", "gauge_label", "User", "nominal"),
           tooltip_text=["Late rate ", agg("usr", "late_rate_all"), " against a target of ", "<[Parameters].[Parameter 3]>"],
           title=[("Late rate in the selected months", 11, NAVY, True),
                  [(f"<[{od.name}].[usr:late_rate_all:qk]>", 20, BLUE, True), (" target ", 10, MUTED, False),
-                  ("<[Parameters].[Parameter 3]>", 10, MUTED, True)]]),
+                  ("<[Parameters].[Parameter 3]>", 10, MUTED, True)],
+                 (f"<[{od.name}].[usr:chg_gauge:nk]>", 9, MUTED, False)]),
     Sheet("Overview: monthly", od, rows=[lr], cols=[month("month")], mark="Line", mark_color=BLUE, markers=True, param_filters=[V],
           ref_lines=[(lr, PT)], ref_label="Target", tooltip=[agg("sum", "orders")],
           tooltip_text=[month("month"), NL, "Late rate: ", lr, NL, "Orders: ", agg("sum", "orders")],
@@ -175,7 +214,7 @@ sheets = [
           topn=(dim("seller"), 8, "IIF(SUM([orders]) >= 30, SUM([missed]) / SUM([orders]), 0)"), sort=(dim("seller"), agg("usr", "miss_rate"), "DESC"), hide_axes=True, param_filters=[V],
           title=card("SELLERS", "Share of orders handed over late (sellers with 30+ orders)")),
     # Customer impact
-    kpi("KPI: review", agg("usr", "avg_review"), "Average review (stars)"),
+    kpi("KPI: review", agg("usr", "avg_review"), "Average review (stars)", change=CHG_REVIEW),
     kpi("KPI: buffer", agg("usr", "buffer"), "Days delivered ahead of the promise"),
     Sheet("Customer: review curve", od, rows=[agg("usr", "avg_review")], cols=[dim("days_vs_promise")], mark="Line", mark_color=BLUE,
           markers=True, mark_size=0.6, axis_range=(1, 5), param_filters=[V],
@@ -198,7 +237,7 @@ sheets = [
           title=title("Days delivered ahead of the promised date, by customer state",
                       "Average days of buffer before the promise; darker = more days; scale at bottom right. Click a state to filter the left charts"), **T),
     # Routes & carriers
-    kpi("KPI: late orders", agg("sum", "late"), "Late orders"),
+    kpi("KPI: late orders", agg("sum", "late"), "Late orders", change=CHG_COUNT),
     kpi("KPI: carrier days", agg("usr", "avg_stage_days"), "Average days with the carrier, late orders", ds=sg, filt=VS),
     Sheet("Routes: same distance", od, rows=[lr], cols=[dim("band")], mark="Line", color=dim("state_code"), markers=True,
           param_filters=[W, CMP], tooltip=[agg("sum", "orders")],
@@ -216,8 +255,8 @@ sheets = [
           tooltip_text=[dim("state"), NL, "Late rate: ", lr, NL, agg("sum", "late"), " late of ", agg("sum", "orders"), " orders"],
           title=title("Late rate by customer state", "Darker = higher late rate; scale at bottom right. Click a state to filter the stage chart"), **T),
     # Sellers
-    kpi("KPI: miss rate", agg("usr", "miss_rate"), "Orders handed to the carrier after the deadline"),
-    kpi("KPI: seller late rate", lr, "Late rate"),
+    kpi("KPI: miss rate", agg("usr", "miss_rate"), "Orders handed to the carrier after the deadline", change=CHG_MISS),
+    kpi("KPI: seller late rate", lr, "Late rate", change=CHG_LATE),
     Sheet("Sellers: priority", od, rows=[lr], cols=[agg("usr", "miss_rate")], mark="Circle", color=PRIO,
           detail=[dim("seller")], label=CALLOUT, topn=(dim("seller"), 20, "SUM([missed])"), param_filters=[V],
           ref_lines=[(agg("usr", "miss_rate"), PX), (lr, PY)], tooltip=[agg("sum", "orders"), agg("sum", "missed")],
@@ -261,7 +300,7 @@ def top_row(params, kpis):
 
 dashboards = [
     dict(name="Overview", header_h=HB, title="Olist delivery monitor",
-         subtitle=f"Delivered orders {K['period']}. Pick the months and region to review; every page follows the same choice",
+         subtitle=f"Delivered orders {K['period']} · data to {K['latest_month']}, refreshed monthly. Pick the months and region; every page follows the same choice",
          zones=[("param", PM, 0, FB, 33000, FH), ("param", PR, 33000, FB, 33000, FH), ("param", PT, 66000, FB, 34000, FH),
                 ("sheet", "Overview: gauge", 0, B0, 20000, 37000),
                 ("sheet", "Overview: monthly", 20000, B0, 36000, 37000),
